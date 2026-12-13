@@ -1,0 +1,66 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: latest
+
+      - name: Cache xmake packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:\Users\runneradmin\AppData\Local\.xmake\packages
+          key: xmake-${{ runner.os }}-${{ hashFiles('xmake.lua', 'lib/commonlibsse-ng/xmake.lua') }}
+
+      - name: Configure
+        run: xmake config -y -m releasedbg --skyrim_vr=n
+
+      - name: Build
+        run: xmake build -y -v CallZeus
+
+      - name: Package for MO2
+        shell: pwsh
+        run: |
+          $out = "package/SKSE/Plugins"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Get-ChildItem -Recurse build -Include CallZeus.dll,CallZeus.pdb | Copy-Item -Destination $out
+          Get-ChildItem -Recurse package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CallZeus
+          path: package/
+
+      - name: Zip for release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release/SKSE/Plugins | Out-Null
+          Copy-Item package/SKSE/Plugins/CallZeus.dll release/SKSE/Plugins
+          Compress-Archive -Path release/* -DestinationPath CallZeus.zip
+
+      - uses: softprops/action-gh-release@v2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          tag_name: latest
+          name: CallZeus (latest build)
+          body: "Automatic build from ${{ github.sha }}. Install CallZeus.zip with MO2."
+          prerelease: true
+          files: CallZeus.zip
