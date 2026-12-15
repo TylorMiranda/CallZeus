@@ -285,7 +285,7 @@ namespace thunder
 				return;
 			}
 			RE::BSSoundHandle h;
-			if (am->BuildSoundDataFromDescriptor(h, sd)) {
+			if (am->GetSoundHandle(h, sd)) {
 				h.SetPosition(a_pos);
 				h.SetVolume(a_vol);
 				h.Play();
@@ -341,16 +341,16 @@ namespace thunder
 						continue;
 					}
 				}
-				av->RestoreActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, RE::ActorValue::kHealth, -mag);
+				av->DamageActorValue(RE::ActorValue::kHealth, mag);
 				++hit;
 			}
 			auto player = RE::PlayerCharacter::GetSingleton();
 			float d = player->GetPosition().GetDistance(g_cast.center);
-			float near = std::clamp(1.25f - d / 5000.0f, 0.25f, 1.0f);
+			float closeK = std::clamp(1.25f - d / 5000.0f, 0.25f, 1.0f);
 			if (auto imod = RE::TESForm::LookupByID<RE::TESImageSpaceModifier>(kImod)) {
-				RE::ImageSpaceModifierInstanceForm::Trigger(imod, near, nullptr);
+				RE::ImageSpaceModifierInstanceForm::Trigger(imod, closeK, nullptr);
 			}
-			RE::ShakeCamera(0.9f * near, g_cast.center, 0.8f);
+			RE::ShakeCamera(0.9f * closeK, g_cast.center, 0.8f);
 			logs::info("Thunder Rune strike: {} enemies hit", hit);
 		}
 
@@ -367,11 +367,11 @@ namespace thunder
 				float dt = t - s;
 				if (dt >= 0.0f && dt < 0.6f) {
 					float flick = (dt < 0.05f ? 1.0f : dt < 0.085f ? 0.35f : dt < 0.125f ? 0.8f : dt < 0.17f ? 0.3f : dt < 0.205f ? 0.6f : 0.25f * std::exp(-(dt - 0.205f) * 6.0f));
-					e = std::max(e, k * flick);
+					e = (std::max)(e, k * flick);
 				}
 			}
 			if (t > kStrike) {
-				e = std::max(e, 0.22f * std::exp(-(t - kStrike) * 1.6f));
+				e = (std::max)(e, 0.22f * std::exp(-(t - kStrike) * 1.6f));
 			}
 			return e;
 		}
@@ -442,7 +442,7 @@ namespace thunder
 				}
 				return;
 			}
-			g_cooldown = std::max(0.0f, g_cooldown - a_dt);
+			g_cooldown = (std::max)(0.0f, g_cooldown - a_dt);
 			g_scan += a_dt;
 			if (g_cooldown > 0.0f || g_scan < kScanEvery) {
 				return;
