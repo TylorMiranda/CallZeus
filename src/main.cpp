@@ -1,6 +1,8 @@
 #include "pch.h"
+#include "thunder.h"
 
 // callzeus: brings Zeus to the player.
+// zeusthunder: test-casts Zeus's Thunder Rune 10 m in front of you (ignores conditions; still hits only enemies).
 //  - Warband + "Warband - Zeus.esp": moves Warband's own dog (your follower, persistent reference 0x93F in Warband.esp).
 //  - Otherwise "Zeus Test.esp": moves the test dog if he is already in the world, or places him next to you.
 
@@ -85,36 +87,64 @@ namespace
 		return true;
 	}
 
+	bool ZeusThunder(const RE::SCRIPT_PARAMETER*, RE::SCRIPT_FUNCTION::ScriptData*, RE::TESObjectREFR*, RE::TESObjectREFR*, RE::Script*, RE::ScriptLocals*, double&, std::uint32_t&)
+	{
+		thunder::TestCast();
+		Say("Thunder Rune!");
+		return true;
+	}
+
+	using Exec = bool (*)(const RE::SCRIPT_PARAMETER*, RE::SCRIPT_FUNCTION::ScriptData*, RE::TESObjectREFR*, RE::TESObjectREFR*, RE::Script*, RE::ScriptLocals*, double&, std::uint32_t&);
+
 	void Register()
 	{
-		RE::SCRIPT_FUNCTION* cmd = nullptr;
+		struct Cmd { const char* name; const char* help; Exec fn; };
+		std::array<Cmd, 2> cmds{ { { "CallZeus", "Brings Zeus to you", &CallZeus }, { "ZeusThunder", "Test-casts Zeus's Thunder Rune in front of you", &ZeusThunder } } };
+		std::size_t        next = 0;
 		for (auto name : kDonors) {
-			cmd = RE::SCRIPT_FUNCTION::LocateConsoleCommand(name);
-			if (cmd) {
-				logs::info("callzeus registered in place of the unused command {}", name);
+			if (next == cmds.size()) {
 				break;
 			}
+			auto cmd = RE::SCRIPT_FUNCTION::LocateConsoleCommand(name);
+			if (!cmd) {
+				continue;
+			}
+			logs::info("{} registered in place of the unused command {}", cmds[next].name, name);
+			cmd->functionName = cmds[next].name;
+			cmd->shortName = "";
+			cmd->helpString = cmds[next].help;
+			cmd->referenceFunction = false;
+			cmd->SetParameters();
+			cmd->executeFunction = cmds[next].fn;
+			cmd->conditionFunction = nullptr;
+			cmd->editorFilter = false;
+			cmd->invalidatesCellList = false;
+			++next;
 		}
-		if (!cmd) {
-			logs::error("no unused console command slot found; callzeus is not available");
-			return;
+		if (next < cmds.size()) {
+			logs::error("not enough unused console command slots ({} of {})", next, cmds.size());
 		}
-		cmd->functionName = "CallZeus";
-		cmd->shortName = "";
-		cmd->helpString = "Brings Zeus to you";
-		cmd->referenceFunction = false;
-		cmd->SetParameters();
-		cmd->executeFunction = &CallZeus;
-		cmd->conditionFunction = nullptr;
-		cmd->editorFilter = false;
-		cmd->invalidatesCellList = false;
+	}
+
+	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
+	{
+		switch (a_msg->type) {
+		case SKSE::MessagingInterface::kPostLoadGame:
+		case SKSE::MessagingInterface::kNewGame:
+			thunder::Reset();
+			break;
+		default:
+			break;
+		}
 	}
 }
 
 SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
-	logs::info("CallZeus 1.0.0 loading on Skyrim {}", a_skse->RuntimeVersion().string());
+	logs::info("CallZeus 1.1.0 loading on Skyrim {}", a_skse->RuntimeVersion().string());
 	Register();
+	thunder::Install();
+	SKSE::GetMessagingInterface()->RegisterListener(OnMessage);
 	return true;
 }
