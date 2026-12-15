@@ -45,7 +45,7 @@ namespace thunder
 		constexpr std::array<Cue, 8> kCues{ { { 0.00f, kSndCharge }, { 0.90f, kSndCrackle }, { 1.45f, kSndCrackle }, { kStrike, kSndStrike }, { kStrike, kSndStrike },
 			{ kStrike + 0.03f, kSndThunder }, { kStrike + 0.10f, kSndImpact }, { kStrike + 0.24f, kSndImpact } } };
 		// bolt stroke times in the NIF (for the strike light)
-		constexpr std::array<float, 8> kBolts{ 1.90f, 1.93f, 1.98f, 2.06f, 2.13f, 2.24f, 2.36f, 2.50f };
+		constexpr std::array<float, 12> kBolts{ 1.90f, 1.93f, 1.95f, 1.98f, 2.02f, 2.06f, 2.13f, 2.18f, 2.24f, 2.30f, 2.36f, 2.50f };
 
 		struct Settings
 		{
