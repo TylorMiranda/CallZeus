@@ -30,7 +30,7 @@ jobs:
           key: xmake-${{ runner.os }}-${{ hashFiles('xmake.lua', 'lib/commonlibsse-ng/xmake.lua') }}
 
       - name: Configure
-        run: xmake config -y -m releasedbg --skyrim_vr=n
+        run: xmake config -y -m releasedbg
 
       - name: Build
         run: xmake build -y -v CallZeus
