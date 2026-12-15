@@ -19,7 +19,10 @@ namespace thunder
 		constexpr float kStrike = 1.90f;      // matches the NIF timeline
 		constexpr float kLife = 6.5f;
 		constexpr float kScanEvery = 0.25f;
+		constexpr float kActiveUntil = 4.8f;  // rune fades out; until then enemies inside are hit and held
+		constexpr float kWall = 25.0f;        // trapped enemies are held this far inside the edge
 		constexpr const char* kModel = "Magic\\Zeus\\ZeusThunderRune.nif";
+		constexpr const char* kBoltModel = "Magic\\Zeus\\ZeusThunderBolt.nif";
 
 		constexpr std::string_view kWarband = "Warband.esp";
 		constexpr std::string_view kWarbandZeus = "Warband - Zeus.esp";
@@ -63,7 +66,19 @@ namespace thunder
 			RE::ActorHandle     caster{};
 			RE::ObjectRefHandle light{};
 			Settings            settings{};
+			std::vector<RE::ActorHandle> trapped;
+			std::vector<RE::ActorHandle> hit;
 		};
+
+		bool Has(const std::vector<RE::ActorHandle>& a_list, RE::Actor* a)
+		{
+			for (auto& h : a_list) {
+				if (h.get().get() == a) {
+					return true;
+				}
+			}
+			return false;
+		}
 
 		Cast     g_cast;
 		float    g_cooldown = 0.0f;
@@ -317,32 +332,39 @@ namespace thunder
 			return true;
 		}
 
+		bool Inside(RE::Actor* a)
+		{
+			auto p = a->GetPosition();
+			return Dist2D(p, g_cast.center) <= kRadius && std::abs(p.z - g_cast.center.z) <= kMaxDZ;
+		}
+
+		void Hit(RE::Actor* a, RE::Actor* a_caster)
+		{
+			g_cast.hit.push_back(a->GetHandle());
+			auto  av = a->AsActorValueOwner();
+			float mag = Killable(a) ?
+			                av->GetActorValue(RE::ActorValue::kHealth) + 1000.0f :
+			                0.4f * (av->GetPermanentActorValue(RE::ActorValue::kHealth) + a->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kHealth));
+			auto plugin = ZeusPlugin();
+			auto spell = plugin.empty() ? nullptr : DH()->LookupForm<RE::SpellItem>(kSpell, plugin);
+			if (spell && a_caster) {
+				if (auto mc = a_caster->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)) {
+					mc->CastSpellImmediate(spell, false, a, 1.0f, false, mag, a_caster);
+					return;
+				}
+			}
+			av->DamageActorValue(RE::ActorValue::kHealth, mag);
+		}
+
 		void Strike(RE::Actor* a_caster)
 		{
-			auto dh = DH();
-			auto plugin = ZeusPlugin();
-			auto spell = plugin.empty() ? nullptr : dh->LookupForm<RE::SpellItem>(kSpell, plugin);
 			bool dummy = false;
-			auto enemies = Enemies(FindZeus(), &dummy);
-			int  hit = 0;
-			for (auto a : enemies) {
-				auto p = a->GetPosition();
-				if (Dist2D(p, g_cast.center) > kRadius || std::abs(p.z - g_cast.center.z) > kMaxDZ) {
-					continue;
+			int  n = 0;
+			for (auto a : Enemies(FindZeus(), &dummy)) {
+				if (Inside(a) && !Has(g_cast.hit, a)) {
+					Hit(a, a_caster);
+					++n;
 				}
-				auto  av = a->AsActorValueOwner();
-				float mag = Killable(a) ?
-				                av->GetActorValue(RE::ActorValue::kHealth) + 1000.0f :
-				                0.4f * (av->GetPermanentActorValue(RE::ActorValue::kHealth) + a->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kTemporary, RE::ActorValue::kHealth));
-				if (spell && a_caster) {
-					if (auto mc = a_caster->GetMagicCaster(RE::MagicSystem::CastingSource::kInstant)) {
-						mc->CastSpellImmediate(spell, false, a, 1.0f, false, mag, a_caster);
-						++hit;
-						continue;
-					}
-				}
-				av->DamageActorValue(RE::ActorValue::kHealth, mag);
-				++hit;
 			}
 			auto player = RE::PlayerCharacter::GetSingleton();
 			float d = player->GetPosition().GetDistance(g_cast.center);
@@ -351,7 +373,44 @@ namespace thunder
 				RE::ImageSpaceModifierInstanceForm::Trigger(imod, closeK, nullptr);
 			}
 			RE::ShakeCamera(0.9f * closeK, g_cast.center, 0.8f);
-			logs::info("Thunder Rune strike: {} enemies hit", hit);
+			logs::info("Thunder Rune strike: {} enemies hit", n);
+		}
+
+		// While the rune is active: enemies inside (or stepping in) are held inside the circle;
+		// after the strike, any enemy that steps in is hit by its own bolt.
+		void HoldAndCatch(RE::Actor* a_caster)
+		{
+			bool dummy = false;
+			for (auto a : Enemies(FindZeus(), &dummy)) {
+				if (!Inside(a)) {
+					continue;
+				}
+				if (!Has(g_cast.trapped, a)) {
+					g_cast.trapped.push_back(a->GetHandle());
+				}
+				if (g_cast.struck && !Has(g_cast.hit, a)) {
+					auto p = a->GetPosition();
+					if (auto cell = a->GetParentCell()) {
+						RE::BSTempEffectParticle::Spawn(cell, 1.0f, kBoltModel, RE::NiPoint3{}, p, 1.0f, 7, nullptr);
+					}
+					Play(kSndStrike, p, g_cast.settings.volume);
+					Hit(a, a_caster);
+				}
+			}
+			for (auto& h : g_cast.trapped) {
+				auto ap = h.get();
+				auto a = ap.get();
+				if (!a || a->IsDead() || !a->Is3DLoaded() || a->IsDisabled()) {
+					continue;
+				}
+				auto  p = a->GetPosition();
+				float r = Dist2D(p, g_cast.center);
+				float lim = kRadius - kWall;
+				if (r > lim && r > 1.0f) {
+					float k = lim / r;
+					a->SetPosition(RE::NiPoint3{ g_cast.center.x + (p.x - g_cast.center.x) * k, g_cast.center.y + (p.y - g_cast.center.y) * k, p.z }, true);
+				}
+			}
 		}
 
 		// strike light brightness over the timeline (0..1+)
@@ -435,6 +494,12 @@ namespace thunder
 					g_cast.struck = true;
 					auto caster = g_cast.caster.get();
 					Strike(caster.get());
+				}
+				if (g_cast.t <= kActiveUntil) {
+					auto caster = g_cast.caster.get();
+					HoldAndCatch(caster.get());
+				} else if (!g_cast.trapped.empty()) {
+					g_cast.trapped.clear();
 				}
 				UpdateLight();
 				if (g_cast.t >= kLife) {
