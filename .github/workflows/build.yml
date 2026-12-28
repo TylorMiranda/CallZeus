@@ -47,3 +47,16 @@ jobs:
         with:
           name: ZeusMagic
           path: package/
+
+      - name: Zip for release
+        shell: pwsh
+        run: Compress-Archive -Path package/* -DestinationPath ZeusMagic.zip
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: zeus-magic-test
+          name: ZeusMagic test build
+          body: "Test build from ${{ github.sha }}."
+          prerelease: true
+          target_commitish: ${{ github.sha }}
+          files: ZeusMagic.zip
