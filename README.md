@@ -1,11 +1,9 @@
-# CallZeus
+# Zeus Magic (add-on for Warband - Zeus)
 
-SKSE plugin for the Zeus (Warband dog) mod. Adds one console command:
+SKSE plugin for Zeus's two spells. Work in progress.
 
-    callzeus
+- Thunder Rune: lightning on 5 or more enemies bunched within 6 m.
+- Mending Rune: when someone in the party is knocked down and Zeus has the magicka, a 7 m circle heals allies and keeps them from harm for 10 seconds.
 
-- With Warband and "Warband - Zeus.esp": brings Warband's dog (Zeus) to you.
-- With "Zeus Test.esp": brings the test Zeus to you, or places him next to you if he isn't in the world yet.
-
-Requires SKSE64 and Address Library for SKSE Plugins. One DLL for Skyrim SE 1.5.97 through current AE.
-Builds with xmake on GitHub Actions; every push to main publishes CallZeus.zip to the "latest" release.
+Test commands: `zeusthunder`, `zeusheal`. Requires SKSE64, Address Library, Warband and Warband - Zeus.
+Builds with xmake on GitHub Actions (branch `zeus-magic`). The `callzeus` command lives on `main`.
