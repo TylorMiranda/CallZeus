@@ -6,7 +6,7 @@ set_config("skyrim_vr", false)
 includes("lib/commonlibsse-ng")
 
 set_project("CallZeus")
-set_version("1.1.0")
+set_version("1.2.0")
 set_license("GPL-3.0")
 set_languages("c++23")
 set_warnings("allextra")
@@ -17,7 +17,7 @@ target("CallZeus")
     add_rules("commonlibsse-ng.plugin", {
         name = "CallZeus",
         author = "Thorium AI",
-        description = "callzeus console command and Zeus's Thunder Rune."
+        description = "callzeus console command for Zeus, the Warband dog."
     })
 
     add_files("src/**.cpp")
